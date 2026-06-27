@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RelCalc - Reliability Calculator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0f1117;
+  --card: #1a1d27;
+  --border: #2a2d3a;
+  --text: #e0e0e6;
+  --muted: #8b8e9c;
+  --accent: #4f9eff;
+  --accent2: #34d399;
+  --danger: #f87171;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+.header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+.header h1 { font-size: 20px; font-weight: 600; }
+.header h1 span { color: var(--accent); }
+.header .badge { background: var(--accent); color: #000; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+.container { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 380px 1fr; gap: 24px; }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.panel h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+input, select { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 14px; margin-bottom: 12px; }
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+.btn { background: var(--accent); color: #000; border: none; border-radius: 6px; padding: 10px 20px; font-size: 14px; font-weight: 600; cursor: pointer; width: 100%; }
+.btn:hover { background: #6db0ff; }
+.btn-secondary { background: var(--border); color: var(--text); margin-top: 8px; }
+.btn-secondary:hover { background: #3a3d4a; }
+.comp-row { display: grid; grid-template-columns: 1fr 110px 30px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.comp-row input { margin-bottom: 0; }
+.comp-row .del-btn { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 18px; padding: 4px; }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.metric-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; text-align: center; }
+.metric-card .value { font-size: 28px; font-weight: 700; color: var(--accent); }
+.metric-card .value.green { color: var(--accent2); }
+.metric-card .label { font-size: 12px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+.chart-container { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+.chart-container h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.example-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.example-btns button { background: var(--border); color: var(--text); border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+.example-btns button:hover { background: var(--accent); color: #000; }
+.formula { font-family: 'Cambria Math', 'Times New Roman', serif; color: var(--muted); font-size: 13px; background: var(--bg); padding: 8px 12px; border-radius: 6px; margin-top: 12px; }
+.footer { text-align: center; padding: 24px; color: var(--muted); font-size: 13px; }
+.k-input { display: none; }
+.k-input.visible { display: block; }
+@media (max-width: 768px) { .container { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="header">
+<h1>Rel<span>Calc</span></h1>
+<div class="badge">MVP</div>
+</div>
+
+<div class="container">
+<div class="panel">
+<h2>Configuration</h2>
+<div class="example-btns">
+<button onclick="loadExample('series_3')">Series x3</button>
+<button onclick="loadExample('parallel_2')">Parallel x2</button>
+<button onclick="loadExample('2oo3')">2oo3 Voting</button>
+<button onclick="loadExample('standby_2')">Standby x2</button>
+</div>
+
+<label>Block type</label>
+<select id="blockType" onchange="toggleK()">
+<option value="series">Series</option>
+<option value="parallel">Parallel (active redundancy)</option>
+<option value="k_of_n">k-out-of-n</option>
+<option value="standby">Standby (passive redundancy)</option>
+</select>
+
+<div id="kInput" class="k-input">
+<label>Required working (k)</label>
+<input type="number" id="kVal" value="2" min="1">
+</div>
+
+<label>Components</label>
+<div id="compList"></div>
+<button class="btn btn-secondary" onclick="addComponent()">+ Add component</button>
+
+<label style="margin-top:16px">Evaluate at t (hours)</label>
+<input type="number" id="evalTime" value="10000">
+
+<label>Chart range: t_max (hours)</label>
+<input type="number" id="timeMax" value="100000">
+
+<button class="btn" style="margin-top:16px" onclick="runCalc()">Calculate</button>
+<button class="btn btn-secondary" onclick="exportReport()">Export JSON</button>
+
+<div class="formula" id="formula"></div>
+</div>
+
+<div>
+<div class="metrics">
+<div class="metric-card">
+<div class="value" id="rVal">-</div>
+<div class="label">R(t) at t hours</div>
+</div>
+<div class="metric-card">
+<div class="value green" id="mtbfVal">-</div>
+<div class="label">MTBF (hours)</div>
+</div>
+<div class="metric-card">
+<div class="value" id="frVal">-</div>
+<div class="label">Failure rate (1/h)</div>
+</div>
+<div class="metric-card">
+<div class="value" id="availVal">-</div>
+<div class="label">Availability</div>
+</div>
+</div>
+
+<div class="chart-container">
+<h2>R(t) - Reliability curve</h2>
+<canvas id="rChart" height="200"></canvas>
+</div>
+
+<div class="chart-container">
+<h2>f(t) - Failure density</h2>
+<canvas id="pdfChart" height="200"></canvas>
+</div>
+</div>
+</div>
+
+<div class="footer">RelCalc v0.1 - Reliability engineering calculator</div>
+
+<script>
+let compIdCounter = 0;
+let rChart = null, pdfChart = null;
+
+function addComponent(name='', fr='1e-5') {
+  const list = document.getElementById('compList');
+  const row = document.createElement('div');
+  row.className = 'comp-row';
+  const id = 'c' + (++compIdCounter);
+  row.innerHTML = `
+    <input type="text" placeholder="Name" value="${name || 'Comp '+compIdCounter}">
+    <input type="text" placeholder="lambda" value="${fr}">
+    <button class="del-btn" onclick="this.parentElement.remove()">&times;</button>
+  `;
+  list.appendChild(row);
+}
+
+function getComponents() {
+  const rows = document.querySelectorAll('#compList .comp-row');
+  const comps = [];
+  rows.forEach((row, i) => {
+    const inputs = row.querySelectorAll('input');
+    comps.push({
+      id: 'c' + i,
+      name: inputs[0].value || 'Comp ' + (i+1),
+      failure_rate: parseFloat(inputs[1].value) || 1e-5,
+      repair_rate: 0.0
+    });
+  });
+  return comps;
+}
+
+function toggleK() {
+  const bt = document.getElementById('blockType').value;
+  const kDiv = document.getElementById('kInput');
+  if (bt === 'k_of_n') kDiv.classList.add('visible');
+  else kDiv.classList.remove('visible');
+}
+
+function loadExample(name) {
+  fetch('/api/examples')
+    .then(r => r.json())
+    .then(data => {
+      const ex = data[name];
+      if (!ex) return;
+      document.getElementById('blockType').value = ex.block_type;
+      toggleK();
+      if (ex.k) document.getElementById('kVal').value = ex.k;
+      document.getElementById('evalTime').value = ex.time;
+      document.getElementById('timeMax').value = ex.time_max;
+      document.getElementById('compList').innerHTML = '';
+      compIdCounter = 0;
+      ex.components.forEach(c => addComponent(c.name, c.failure_rate));
+      updateFormula();
+    });
+}
+
+function updateFormula() {
+  const bt = document.getElementById('blockType').value;
+  const formulas = {
+    series: 'R(t) = &prod; R_i(t) = exp(-&Sigma;&lambda;i &middot; t)',
+    parallel: 'R(t) = 1 - &prod;(1 - R_i(t))',
+    k_of_n: 'R(t) = &Sigma; C(n,j) &middot; R^j &middot; (1-R)^(n-j), j=k..n',
+    standby: 'R(t) = &Sigma; (&lambda;t)^k &middot; e^(-&lambda;t) / k!, k=0..n-1'
+  };
+  document.getElementById('formula').innerHTML = formulas[bt] || '';
+}
+
+async function runCalc() {
+  const components = getComponents();
+  if (components.length === 0) { alert('Add at least one component'); return; }
+  const req = {
+    components,
+    block_type: document.getElementById('blockType').value,
+    time: parseFloat(document.getElementById('evalTime').value) || 10000,
+    time_min: 0,
+    time_max: parseFloat(document.getElementById('timeMax').value) || 100000,
+    num_points: 200,
+    k: parseInt(document.getElementById('kVal').value) || 2,
+  };
+
+  try {
+    const resp = await fetch('/api/calc', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(req)
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const data = await resp.json();
+    displayResults(data);
+  } catch(e) {
+    alert('Error: ' + e.message);
+  }
+}
+
+function fmtSci(x) {
+  if (Math.abs(x) < 1e-3 && x !== 0) return x.toExponential(3);
+  if (Math.abs(x) > 1e6) return x.toExponential(3);
+  return x.toFixed(4);
+}
+
+function displayResults(data) {
+  document.getElementById('rVal').textContent = data.r_at_time.toFixed(6);
+  document.getElementById('mtbfVal').textContent = data.mtbf > 1e6 ? (data.mtbf/1e6).toFixed(1) + 'M' : data.mtbf.toFixed(0);
+  document.getElementById('frVal').textContent = fmtSci(data.failure_rate);
+  document.getElementById('availVal').textContent = data.availability.toFixed(4);
+  drawCharts(data);
+}
+
+function drawCharts(data) {
+  const labels = data.time_points.map(t => (t/1000).toFixed(0) + 'k');
+
+  if (rChart) rChart.destroy();
+  if (pdfChart) pdfChart.destroy();
+
+  const ctx1 = document.getElementById('rChart').getContext('2d');
+  rChart = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'R(t)',
+        data: data.r_curve,
+        borderColor: '#4f9eff',
+        backgroundColor: 'rgba(79,158,255,0.1)',
+        fill: true,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { min: 0, max: 1, ticks: { color: '#8b8e9c' }, grid: { color: '#2a2d3a' } },
+        x: { ticks: { color: '#8b8e9c', maxTicksLimit: 10 }, grid: { color: '#2a2d3a' } }
+      },
+      plugins: { legend: { labels: { color: '#e0e0e6' } } }
+    }
+  });
+
+  const ctx2 = document.getElementById('pdfChart').getContext('2d');
+  pdfChart = new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'f(t)',
+        data: data.pdf_curve,
+        borderColor: '#34d399',
+        backgroundColor: 'rgba(52,211,153,0.1)',
+        fill: true,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { ticks: { color: '#8b8e9c' }, grid: { color: '#2a2d3a' } },
+        x: { ticks: { color: '#8b8e9c', maxTicksLimit: 10 }, grid: { color: '#2a2d3a' } }
+      },
+      plugins: { legend: { labels: { color: '#e0e0e6' } } }
+    }
+  });
+}
+
+async function exportReport() {
+  const components = getComponents();
+  if (components.length === 0) { alert('Add components first'); return; }
+  const req = {
+    components,
+    block_type: document.getElementById('blockType').value,
+    time: parseFloat(document.getElementById('evalTime').value) || 10000,
+    time_min: 0,
+    time_max: parseFloat(document.getElementById('timeMax').value) || 100000,
+    num_points: 200,
+    k: parseInt(document.getElementById('kVal').value) || 2,
+  };
+  const resp = await fetch('/api/export', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(req)
+  });
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'relcalc_report.json';
+  a.click();
+}
+
+document.getElementById('blockType').addEventListener('change', updateFormula);
+addComponent('Sensor', '1e-5');
+addComponent('Controller', '5e-6');
+addComponent('Actuator', '2e-5');
+updateFormula();
+</script>
+</body>
+</html>
